@@ -31,6 +31,11 @@ class _LoginScreenState extends State<LoginScreen> {
   /// password salah" with the old password still in the box.
   bool _fromSaved = false;
 
+  /// The eye on the password field (user, 2026-12-16: "add eyes ... so we know
+  /// what we are pasting"): hotel passwords with symbols / look-alike letters
+  /// were pasted or typed wrong on phones without anyone seeing it.
+  bool _showPassword = false;
+
   @override
   void dispose() {
     _server.dispose();
@@ -141,6 +146,8 @@ class _LoginScreenState extends State<LoginScreen> {
                     TextField(
                       controller: _email,
                       keyboardType: TextInputType.emailAddress,
+                      autocorrect: false,
+                      enableSuggestions: false,
                       autofillHints: const [AutofillHints.username],
                       decoration: const InputDecoration(
                         labelText: 'Email',
@@ -152,14 +159,27 @@ class _LoginScreenState extends State<LoginScreen> {
                     TextField(
                       controller: _password,
                       focusNode: _passwordFocus,
-                      obscureText: true,
+                      obscureText: !_showPassword,
+                      autocorrect: false,
+                      enableSuggestions: false,
                       onChanged: (_) => _fromSaved = false,
                       autofillHints: const [AutofillHints.password],
                       onSubmitted: (_) => _busy ? null : _login(),
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         labelText: 'Password',
-                        prefixIcon: Icon(Icons.lock_outline),
-                        border: OutlineInputBorder(),
+                        prefixIcon: const Icon(Icons.lock_outline),
+                        border: const OutlineInputBorder(),
+                        suffixIcon: IconButton(
+                          key: const ValueKey('login-eye'),
+                          tooltip: _showPassword
+                              ? 'Sembunyikan password'
+                              : 'Lihat password',
+                          icon: Icon(_showPassword
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined),
+                          onPressed: () =>
+                              setState(() => _showPassword = !_showPassword),
+                        ),
                       ),
                     ),
                     if (_error != null) ...[

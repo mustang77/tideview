@@ -161,3 +161,6 @@ auto-login di HP lama ditolak server (401). Sekarang kolom password dikosongkan 
 sudah berubah. Masukkan password baru." (bukan "email atau password salah" dengan password lama masih di kotak);
 pindah akun di menu juga bilang "sudah berubah" + tombol Masuk ulang. Password yang DIKETIK lalu ditolak tetap
 "email atau password salah" + petunjuk huruf kecil, tanpa spasi. Test: `flutter test test/login_saved_password_test.dart`.
+Mata di kolom password (2026-12-16, user: "add eyes on webmail browser so we know what we are pasting"):
+`login-eye` (Lihat / Sembunyikan password); kolom email dan password tanpa autocorrect / saran keyboard (HP
+mengubah "hrm" jadi "Hrm"). Test yang sama (3 test).

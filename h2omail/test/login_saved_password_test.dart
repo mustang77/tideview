@@ -49,4 +49,18 @@ void main() {
     expect(find.textContaining('sudah berubah'), findsNothing);
     expect(t.widgetList<TextField>(find.byType(TextField)).last.controller!.text, 'typed-pass');
   });
+
+  testWidgets('the eye shows and hides the password', (t) async {
+    await pumpLogin(t, 401);
+    final pass = find.byType(TextField).last;
+    await t.enterText(pass, 'a1B2c3');
+    expect(t.widget<TextField>(pass).obscureText, isTrue);
+    await t.tap(find.byKey(const ValueKey('login-eye')));
+    await t.pump();
+    expect(t.widget<TextField>(pass).obscureText, isFalse);
+    expect(find.text('a1B2c3'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('login-eye')));
+    await t.pump();
+    expect(t.widget<TextField>(pass).obscureText, isTrue);
+  });
 }
