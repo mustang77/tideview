@@ -5,7 +5,9 @@ import 'package:http/http.dart' as http;
 /// Thrown for any JMAP/network problem; [message] is safe to show in the UI.
 class JmapException implements Exception {
   final String message;
-  JmapException(this.message);
+  /// The server said 401: the e-mail / password pair was refused.
+  final bool unauthorized;
+  JmapException(this.message, {this.unauthorized = false});
   @override
   String toString() => message;
 }
@@ -162,7 +164,8 @@ class JmapClient {
           'Tidak bisa terhubung ke $server. Cek koneksi/CORS server. ($e)');
     }
     if (res.statusCode == 401) {
-      throw JmapException('Login gagal: email atau password salah.');
+      throw JmapException('Login gagal: email atau password salah.',
+          unauthorized: true);
     }
     if (res.statusCode != 200) {
       throw JmapException('Server menjawab ${res.statusCode}. Coba lagi.');

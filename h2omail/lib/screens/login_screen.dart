@@ -20,8 +20,25 @@ class _LoginScreenState extends State<LoginScreen> {
   final _server = TextEditingController(text: Brand.defaultServer);
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _passwordFocus = FocusNode();
   bool _busy = false;
   String? _error;
+
+  /// The password field still holds the password saved on this device (the
+  /// auto-login fills it). When the server refuses it, the password was
+  /// changed elsewhere (e.g. by the admin after the 2026-12-12 spam): the
+  /// field is emptied and the message says so, instead of "email atau
+  /// password salah" with the old password still in the box.
+  bool _fromSaved = false;
+
+  @override
+  void dispose() {
+    _server.dispose();
+    _email.dispose();
+    _password.dispose();
+    _passwordFocus.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -36,6 +53,7 @@ class _LoginScreenState extends State<LoginScreen> {
     _server.text = saved.server;
     _email.text = saved.email;
     _password.text = saved.password;
+    _fromSaved = true;
     await _login();
   }
 
@@ -65,7 +83,18 @@ class _LoginScreenState extends State<LoginScreen> {
         (_) => false,
       );
     } on JmapException catch (e) {
-      setState(() => _error = e.message);
+      if (e.unauthorized && _fromSaved) {
+        _fromSaved = false;
+        _password.clear();
+        setState(() => _error =
+            'Password untuk $email sudah berubah. Masukkan password baru.');
+        _passwordFocus.requestFocus();
+      } else {
+        setState(() => _error = e.unauthorized
+            ? 'Login gagal: email atau password salah. Tulis email dengan huruf '
+                'kecil semua, tanpa spasi.'
+            : e.message);
+      }
     } catch (e) {
       setState(() => _error = 'Gagal terhubung: $e');
     } finally {
@@ -122,7 +151,9 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 12),
                     TextField(
                       controller: _password,
+                      focusNode: _passwordFocus,
                       obscureText: true,
+                      onChanged: (_) => _fromSaved = false,
                       autofillHints: const [AutofillHints.password],
                       onSubmitted: (_) => _busy ? null : _login(),
                       decoration: const InputDecoration(

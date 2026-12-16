@@ -153,3 +153,11 @@ hanya 168 px, jadi ikon 512 sedikit lembut: ganti dengan file lebih besar bila a
 - Kirim lampiran (blob upload) & HTML compose.
 - Multi-akun + "remember me" (simpan kredensial terenkripsi).
 - Versi Android/iOS (ganti html_view dengan webview_flutter).
+
+## Password berubah di tempat lain (2026-12-16)
+
+Login tersimpan per perangkat. Kalau password diganti (mis. admin mengganti password akun hotel setelah spam 12 Des),
+auto-login di HP lama ditolak server (401). Sekarang kolom password dikosongkan dan pesannya "Password untuk <email>
+sudah berubah. Masukkan password baru." (bukan "email atau password salah" dengan password lama masih di kotak);
+pindah akun di menu juga bilang "sudah berubah" + tombol Masuk ulang. Password yang DIKETIK lalu ditolak tetap
+"email atau password salah" + petunjuk huruf kecil, tanpa spasi. Test: `flutter test test/login_saved_password_test.dart`.

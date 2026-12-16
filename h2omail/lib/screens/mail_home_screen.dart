@@ -267,7 +267,10 @@ class _MailHomeScreenState extends State<MailHomeScreen> {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(
-          content: Text('Gagal masuk ${a.email}: ${e.message}'),
+          content: Text(e.unauthorized
+              ? 'Password ${a.email} sudah berubah. Tekan Masuk ulang dan '
+                  'masukkan password baru.'
+              : 'Gagal masuk ${a.email}: ${e.message}'),
           duration: const Duration(seconds: 8),
           action: SnackBarAction(
             label: 'Masuk ulang',
