@@ -188,6 +188,11 @@ class JmapClient {
       throw JmapException('Login gagal: email atau password salah.',
           unauthorized: true);
     }
+    if (res.statusCode == 429) {
+      // Stalwart's limit on login attempts / requests from one address
+      throw JmapException('Terlalu banyak percobaan masuk dari jaringan ini. '
+          'Tunggu beberapa menit, lalu coba lagi.');
+    }
     if (res.statusCode != 200) {
       throw JmapException('Server menjawab ${res.statusCode}. Coba lagi.');
     }
@@ -227,6 +232,9 @@ class JmapClient {
           }));
     } catch (e) {
       throw JmapException('Koneksi ke server terputus. ($e)');
+    }
+    if (res.statusCode == 429) {
+      throw JmapException('Server sedang membatasi permintaan. Tunggu sebentar, lalu coba lagi.');
     }
     if (res.statusCode != 200) {
       throw JmapException('JMAP error ${res.statusCode}.');
