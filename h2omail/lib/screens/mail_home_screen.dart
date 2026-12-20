@@ -97,9 +97,32 @@ class _MailHomeScreenState extends State<MailHomeScreen> {
         final boxes = await client.getMailboxes();
         if (mounted) setState(() => _mailboxes = boxes);
       } catch (_) {}
+    } on JmapException catch (e) {
+      // A refused password must stop the polling at once: an open tab / phone
+      // with an old password otherwise fails a login every minute, and the
+      // mail server then blocks the whole network (429, user 2026-12-20).
+      if (e.unauthorized) _passwordRefused();
     } catch (_) {
       // Network hiccups during polling are ignored.
     }
+  }
+
+  void _passwordRefused() {
+    _pollTimer?.cancel();
+    _pollTimer = null;
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text('Password ${client.username} sudah berubah. '
+            'Pemeriksaan email baru dihentikan; masuk ulang dengan password baru.'),
+        duration: const Duration(days: 1),
+        action: SnackBarAction(
+          label: 'Masuk ulang',
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => LoginScreen(adding: true, email: client.username))),
+        ),
+      ));
   }
 
   Future<void> _bootstrap() async {

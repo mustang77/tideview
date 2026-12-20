@@ -233,6 +233,10 @@ class JmapClient {
     } catch (e) {
       throw JmapException('Koneksi ke server terputus. ($e)');
     }
+    if (res.statusCode == 401) {
+      throw JmapException('Password akun ini sudah berubah. Masuk ulang dengan password baru.',
+          unauthorized: true);
+    }
     if (res.statusCode == 429) {
       throw JmapException('Server sedang membatasi permintaan. Tunggu sebentar, lalu coba lagi.');
     }
