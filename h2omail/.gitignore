@@ -4,3 +4,6 @@
 .packages
 build/
 pubspec.lock
+
+# local Android build output
+*.apk
