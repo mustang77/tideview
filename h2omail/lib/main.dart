@@ -3,11 +3,13 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'screens/login_screen.dart';
 import 'util/brand.dart';
+import 'util/look.dart';
 import 'util/notifier.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Notifier.init();
+  await ThemeController.load();
   runApp(const H2OMailApp());
 }
 
@@ -32,22 +34,16 @@ class H2OMailApp extends StatelessWidget {
         ThemeData(brightness: Brightness.light).textTheme));
     final darkText = bolden(GoogleFonts.plusJakartaSansTextTheme(
         ThemeData(brightness: Brightness.dark).textTheme));
-    return MaterialApp(
-      title: Brand.name,
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: seed),
-        useMaterial3: true,
-        textTheme: lightText,
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: ThemeController.mode,
+      builder: (context, mode, _) => MaterialApp(
+        title: Brand.name,
+        debugShowCheckedModeBanner: false,
+        theme: buildMailTheme(seed, Brightness.light, lightText),
+        darkTheme: buildMailTheme(seed, Brightness.dark, darkText),
+        themeMode: mode,
+        home: const LoginScreen(),
       ),
-      darkTheme: ThemeData(
-        colorScheme:
-            ColorScheme.fromSeed(seedColor: seed, brightness: Brightness.dark),
-        useMaterial3: true,
-        textTheme: darkText,
-      ),
-      themeMode: ThemeMode.system,
-      home: const LoginScreen(),
     );
   }
 }

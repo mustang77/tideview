@@ -18,7 +18,19 @@ const _kSubmission = 'urn:ietf:params:jmap:submission';
 
 class JmapMailbox {
   final String id;
-  final String name;
+  final String serverName;
+
+  /// Standard folders show their Indonesian name whatever the server calls
+  /// them (Stalwart: "Inbox", "Deleted Items", "Junk Mail"...).
+  String get name => switch (role) {
+        'inbox' => 'Kotak Masuk',
+        'drafts' => 'Draf',
+        'sent' => 'Terkirim',
+        'archive' => 'Arsip',
+        'junk' => 'Spam',
+        'trash' => 'Sampah',
+        _ => serverName,
+      };
   final String? parentId;
   final String? role;
   final int totalEmails;
@@ -27,7 +39,7 @@ class JmapMailbox {
 
   JmapMailbox.fromJson(Map<String, dynamic> j)
       : id = j['id'] as String,
-        name = (j['name'] ?? '') as String,
+        serverName = (j['name'] ?? '') as String,
         parentId = j['parentId'] as String?,
         role = j['role'] as String?,
         totalEmails = (j['totalEmails'] ?? 0) as int,
@@ -80,6 +92,15 @@ class EmailHeader {
         keywords = Map<String, dynamic>.from(j['keywords'] ?? const {}),
         mailboxIds = Map<String, dynamic>.from(j['mailboxIds'] ?? const {}),
         hasAttachment = (j['hasAttachment'] ?? false) as bool;
+
+  bool get flagged => keywords[r'$flagged'] == true;
+  set flagged(bool v) {
+    if (v) {
+      keywords[r'$flagged'] = true;
+    } else {
+      keywords.remove(r'$flagged');
+    }
+  }
 
   bool get seen => keywords[r'$seen'] == true;
   set seen(bool v) {
@@ -245,14 +266,23 @@ class JmapClient {
     'from', 'subject', 'receivedAt', 'preview',
   ];
 
+  /// [mailboxId] may be [starredView]: every starred email in any folder but Trash / Spam.
+  static const starredView = '*starred';
+
   Future<EmailPage> queryEmails(String mailboxId,
-      {int position = 0, int limit = 50}) async {
+      {int position = 0, int limit = 50, List<String> notIn = const []}) async {
+    final filter = mailboxId == starredView
+        ? {
+            'hasKeyword': r'$flagged',
+            if (notIn.isNotEmpty) 'inMailboxOtherThan': notIn,
+          }
+        : {'inMailbox': mailboxId};
     final resp = await call([
       [
         'Email/query',
         {
           'accountId': accountId,
-          'filter': {'inMailbox': mailboxId},
+          'filter': filter,
           'sort': [
             {'property': 'receivedAt', 'isAscending': false}
           ],
@@ -376,6 +406,37 @@ class JmapClient {
           },
         },
         's'
+      ],
+    ]);
+  }
+
+  Future<void> setFlagged(String id, bool flagged) async {
+    await call([
+      [
+        'Email/set',
+        {
+          'accountId': accountId,
+          'update': {
+            id: {r'keywords/$flagged': flagged ? true : null}
+          },
+        },
+        'f'
+      ],
+    ]);
+  }
+
+  /// Puts an email back in exactly these mailboxes (undo of a move).
+  Future<void> setMailboxIds(String id, Map<String, dynamic> mailboxIds) async {
+    await call([
+      [
+        'Email/set',
+        {
+          'accountId': accountId,
+          'update': {
+            id: {'mailboxIds': mailboxIds}
+          },
+        },
+        'mb'
       ],
     ]);
   }

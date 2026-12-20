@@ -164,3 +164,23 @@ pindah akun di menu juga bilang "sudah berubah" + tombol Masuk ulang. Password y
 Mata di kolom password (2026-12-16, user: "add eyes on webmail browser so we know what we are pasting"):
 `login-eye` (Lihat / Sembunyikan password); kolom email dan password tanpa autocorrect / saran keyboard (HP
 mengubah "hrm" jadi "Hrm"). Test yang sama (3 test).
+
+## Tampilan baru ala Gmail + mode terang / gelap (2026-12-20)
+
+User: "i want to create much better look on my email. like google" (pratinjau `preview/gmail-look.html`), lalu "build,
+add dark and light mode".
+- `lib/util/look.dart`: `ThemeController` (Terang / Gelap / Sistem, disimpan di perangkat, kunci `themeMode`) dan
+  `MailLook` (warna latar halaman #f6f8fc, kartu putih, baris sudah dibaca, garis; versi gelap #1b1c1f / #26272b).
+  Warna aksen tetap per merek (`Brand.seed`). Tombol bulan / matahari di bar atas (komputer), pilihan Terang / Gelap /
+  Sistem di menu samping (HP) dan di menu akun.
+- Komputer (lebar >= 900): bar atas (menu, logo + nama merek, kotak "Cari email", mode, muat ulang, akun), tombol
+  Tulis, daftar folder dengan pil terpilih (menu bisa dilipat jadi ikon), kartu bulat berisi daftar satu baris per
+  email (bintang, pengirim, subjek – cuplikan, lampiran, jam; arahkan mouse = Arsipkan / Hapus / Tandai dibaca) atau
+  email yang dibuka. Tulis / Balas / Teruskan = jendela kecil di kanan bawah (`ComposeScreen.onClose`).
+- HP: kotak cari berisi menu + avatar, baris dengan avatar berwarna, tombol Tulis yang mengecil saat di-scroll.
+- Baru: bintang (`$flagged`, folder "Berbintang" = semua email berbintang kecuali Sampah / Spam), Arsipkan (hanya bila
+  server punya folder Arsip), Teruskan (teks asli dikutip; lampiran tidak ikut), Urungkan setelah hapus / arsip
+  (`setMailboxIds`), nama folder standar dalam Bahasa Indonesia (Kotak Masuk, Draf, Terkirim, Arsip, Spam, Sampah).
+- Tidak dibuat (ada di pratinjau): tab Utama / Siswa / Promosi, Ditunda, label, centang banyak email.
+- Test: `flutter test` (test/new_look_test.dart + login). Dicek di build web dengan server JMAP tiruan (Playwright):
+  terang, gelap, HP, membaca, Teruskan, Berbintang. Belum dicek di server Stalwart asli / HP sungguhan.

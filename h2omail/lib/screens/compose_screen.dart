@@ -10,11 +10,20 @@ class ComposeScreen extends StatefulWidget {
   final String sentMailboxId;
   final EmailDetail? replyTo;
 
+  /// Forward: subject "Fwd: ..." and the original text quoted below (attachments are not carried over).
+  final EmailDetail? forward;
+
+  /// Set when the composer is the floating window on a wide screen (instead of
+  /// its own page): called with true after sending, false when closed.
+  final void Function(bool sent)? onClose;
+
   const ComposeScreen({
     super.key,
     required this.client,
     required this.sentMailboxId,
     this.replyTo,
+    this.forward,
+    this.onClose,
   });
 
   @override
@@ -35,6 +44,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
   void initState() {
     super.initState();
     _loadSignature();
+    if (widget.forward != null) _fillForward(widget.forward!);
     final r = widget.replyTo;
     if (r != null) {
       final h = r.header;
@@ -52,6 +62,18 @@ class _ComposeScreenState extends State<ComposeScreen> {
         _body.selection = const TextSelection.collapsed(offset: 0);
       }
     }
+  }
+
+  void _fillForward(EmailDetail f) {
+    final h = f.header;
+    _subject.text =
+        h.subject.toLowerCase().startsWith('fwd:') ? h.subject : 'Fwd: ${h.subject}';
+    final from = h.from.isNotEmpty ? h.from.first.full : '';
+    final to = f.to.map((a) => a.full).join(', ');
+    _body.text = '\n\n---------- Pesan terusan ----------\n'
+        'Dari: $from\nTanggal: ${formatDateFull(h.receivedAt)}\n'
+        'Subjek: ${h.subject}\nKepada: $to\n\n${(f.text ?? '').trim()}';
+    _body.selection = const TextSelection.collapsed(offset: 0);
   }
 
   Future<void> _loadSignature() async {
@@ -114,7 +136,12 @@ class _ComposeScreenState extends State<ComposeScreen> {
         fromName: fromName,
         htmlBody: htmlBody,
       );
-      if (mounted) Navigator.of(context).pop(true);
+      if (!mounted) return;
+      if (widget.onClose != null) {
+        widget.onClose!(true);
+      } else {
+        Navigator.of(context).pop(true);
+      }
     } on JmapException catch (e) {
       _toast(e.message);
     } catch (e) {
@@ -134,8 +161,24 @@ class _ComposeScreenState extends State<ComposeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor:
+          widget.onClose == null ? null : Theme.of(context).colorScheme.surface,
       appBar: AppBar(
-        title: Text(widget.replyTo == null ? 'Tulis Email' : 'Balas Email'),
+        automaticallyImplyLeading: widget.onClose == null,
+        toolbarHeight: widget.onClose == null ? null : 52,
+        backgroundColor: widget.onClose == null
+            ? null
+            : Color.alphaBlend(
+                Theme.of(context).colorScheme.primary.withValues(alpha: .12),
+                Theme.of(context).colorScheme.surface),
+        titleTextStyle: widget.onClose == null
+            ? null
+            : Theme.of(context).textTheme.titleSmall,
+        title: Text(widget.forward != null
+            ? 'Teruskan Email'
+            : widget.replyTo == null
+                ? (widget.onClose == null ? 'Tulis Email' : 'Pesan Baru')
+                : 'Balas Email'),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 12),
@@ -150,6 +193,13 @@ class _ComposeScreenState extends State<ComposeScreen> {
               label: const Text('Kirim'),
             ),
           ),
+          if (widget.onClose != null)
+            IconButton(
+              key: const ValueKey('compose-close'),
+              tooltip: 'Tutup',
+              onPressed: () => widget.onClose!(false),
+              icon: const Icon(Icons.close, size: 20),
+            ),
         ],
       ),
       body: Center(
