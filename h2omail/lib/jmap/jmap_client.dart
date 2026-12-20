@@ -1,5 +1,8 @@
 import 'dart:convert';
+import 'dart:math';
 
+import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 
 /// Thrown for any JMAP/network problem; [message] is safe to show in the UI.
@@ -11,6 +14,9 @@ class JmapException implements Exception {
   @override
   String toString() => message;
 }
+
+/// The account has two-factor authentication: ask for the 6-digit code.
+class MfaRequired implements Exception {}
 
 const _kCore = 'urn:ietf:params:jmap:core';
 const _kMail = 'urn:ietf:params:jmap:mail';
@@ -162,20 +168,162 @@ class JmapClient {
   late String accountId;
   String? identityId;
 
+  /// Token login (2026-12-20, 2FA): set after [signIn] or from a saved
+  /// refresh token; then requests carry a `Bearer` token instead of the password.
+  String? refreshToken;
+  String? _accessToken;
+  DateTime? _tokenExpiry;
+  Future<void>? _refreshing;
+
+  /// Called when the server hands out a new refresh token (save it).
+  void Function(JmapClient client)? onTokens;
+
+  static const oauthClientId = 'webmail';
+  static const _scope = 'openid offline_access urn:ietf:params:oauth:scope:mail';
+  static String get _redirectUri => kIsWeb ? '${Uri.base.origin}/' : 'stalwart://auth';
+
   JmapClient({
     required this.server,
     required this.username,
     required this.password,
+    this.refreshToken,
   });
 
+  bool get usesToken => refreshToken != null || _accessToken != null;
+
   Map<String, String> get _headers => {
-        'Authorization':
-            'Basic ${base64Encode(utf8.encode('$username:$password'))}',
+        'Authorization': _accessToken != null
+            ? 'Bearer $_accessToken'
+            : 'Basic ${base64Encode(utf8.encode('$username:$password'))}',
         'Content-Type': 'application/json',
       };
 
+  static String _random(int n) {
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';
+    final r = Random.secure();
+    return List.generate(n, (_) => chars[r.nextInt(chars.length)]).join();
+  }
+
+  /// Signs in the way the server's own sign-in page does (POST /api/auth),
+  /// which is where two-factor authentication happens, then swaps the
+  /// one-time code for tokens (PKCE). Throws [MfaRequired] when the account
+  /// has 2FA and no [otp] was given. Returns false on a server without this
+  /// sign-in (older Stalwart): the client then keeps sending the password.
+  Future<bool> signIn({String? otp}) async {
+    final verifier = _random(64);
+    final challenge =
+        base64Url.encode(sha256.convert(ascii.encode(verifier)).bytes).replaceAll('=', '');
+    final http.Response res;
+    try {
+      res = await http.post(Uri.parse('https://$server/api/auth'),
+          headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+          body: jsonEncode({
+            'type': 'authCode',
+            'accountName': username,
+            'accountSecret': password,
+            'clientId': oauthClientId,
+            'redirectUri': _redirectUri,
+            'scope': _scope,
+            'state': _random(16),
+            'codeChallenge': challenge,
+            'codeChallengeMethod': 'S256',
+            if (otp != null && otp.isNotEmpty) 'mfaToken': otp,
+          }));
+    } catch (e) {
+      throw JmapException('Tidak bisa terhubung ke $server. Cek koneksi/CORS server. ($e)');
+    }
+    if (res.statusCode == 429) {
+      throw JmapException('Terlalu banyak percobaan masuk dari jaringan ini. '
+          'Tunggu beberapa menit, lalu coba lagi.');
+    }
+    if (res.statusCode != 200) return false;
+    Map<String, dynamic> j;
+    try {
+      j = jsonDecode(res.body) as Map<String, dynamic>;
+    } catch (_) {
+      return false;
+    }
+    switch (j['type']) {
+      case 'mfaRequired':
+        throw MfaRequired();
+      case 'failure':
+        if (otp != null && otp.isNotEmpty) {
+          throw JmapException('Kode 2FA salah atau sudah kedaluwarsa. Masukkan kode yang baru.');
+        }
+        // without a code, let the old password check give the verdict: a
+        // refusal here can also mean the server does not accept this app's
+        // token sign-in, and then the password alone must still work
+        return false;
+      case 'authenticated':
+        break;
+      default:
+        return false;
+    }
+    final code = j['client_code'];
+    if (code is! String) return false;
+    final http.Response t;
+    try {
+      t = await http.post(Uri.parse('https://$server/auth/token'), body: {
+        'grant_type': 'authorization_code',
+        'code': code,
+        'client_id': oauthClientId,
+        'redirect_uri': _redirectUri,
+        'code_verifier': verifier,
+      });
+    } catch (e) {
+      throw JmapException('Koneksi ke server terputus. ($e)');
+    }
+    if (t.statusCode != 200) {
+      // without 2FA the password still works the old way
+      if (otp == null || otp.isEmpty) return false;
+      throw JmapException('Server menolak login token (${t.statusCode}). Hubungi admin.');
+    }
+    _takeTokens(jsonDecode(t.body) as Map<String, dynamic>);
+    return true;
+  }
+
+  void _takeTokens(Map<String, dynamic> j) {
+    _accessToken = j['access_token'] as String?;
+    refreshToken = (j['refresh_token'] as String?) ?? refreshToken;
+    final secs = (j['expires_in'] as num?)?.toInt() ?? 3600;
+    _tokenExpiry = DateTime.now().add(Duration(seconds: secs));
+    onTokens?.call(this);
+  }
+
+  /// Keeps the access token fresh (one refresh at a time).
+  Future<void> _freshToken({bool force = false}) async {
+    if (refreshToken == null) return;
+    if (!force &&
+        _accessToken != null &&
+        _tokenExpiry != null &&
+        DateTime.now().isBefore(_tokenExpiry!.subtract(const Duration(seconds: 60)))) {
+      return;
+    }
+    _refreshing ??= _refresh().whenComplete(() => _refreshing = null);
+    await _refreshing;
+  }
+
+  Future<void> _refresh() async {
+    final http.Response t;
+    try {
+      t = await http.post(Uri.parse('https://$server/auth/token'), body: {
+        'grant_type': 'refresh_token',
+        'refresh_token': refreshToken!,
+        'client_id': oauthClientId,
+      });
+    } catch (e) {
+      throw JmapException('Koneksi ke server terputus. ($e)');
+    }
+    if (t.statusCode != 200) {
+      _accessToken = null;
+      throw JmapException('Sesi login sudah habis. Masuk ulang.', unauthorized: true);
+    }
+    _takeTokens(jsonDecode(t.body) as Map<String, dynamic>);
+  }
+
   /// Fetches the JMAP session and the sending identity. Must be called first.
   Future<void> connect() async {
+    await _freshToken();
     final http.Response res;
     try {
       res = await http.get(Uri.parse('https://$server/.well-known/jmap'),
@@ -221,7 +369,8 @@ class JmapClient {
     }
   }
 
-  Future<List<dynamic>> call(List<List<dynamic>> methodCalls) async {
+  Future<List<dynamic>> call(List<List<dynamic>> methodCalls, {bool retried = false}) async {
+    await _freshToken();
     final http.Response res;
     try {
       res = await http.post(Uri.parse(_apiUrl),
@@ -233,8 +382,15 @@ class JmapClient {
     } catch (e) {
       throw JmapException('Koneksi ke server terputus. ($e)');
     }
+    if (res.statusCode == 401 && refreshToken != null && !retried) {
+      await _freshToken(force: true); // token ran out early: one fresh try
+      return call(methodCalls, retried: true);
+    }
     if (res.statusCode == 401) {
-      throw JmapException('Password akun ini sudah berubah. Masuk ulang dengan password baru.',
+      throw JmapException(
+          usesToken
+              ? 'Sesi login sudah habis. Masuk ulang.'
+              : 'Password akun ini sudah berubah. Masuk ulang dengan password baru.',
           unauthorized: true);
     }
     if (res.statusCode == 429) {
@@ -490,6 +646,7 @@ class JmapClient {
     }
     final url = _uploadTemplate.replaceAll(
         '{accountId}', Uri.encodeComponent(accountId));
+    await _freshToken();
     final http.Response res;
     try {
       res = await http.post(Uri.parse(url),
@@ -617,6 +774,19 @@ class JmapClient {
       throw JmapException('Gagal mengirim: $notCreated');
     }
   }
+
+  /// The attachment's bytes, fetched with the login (a plain link cannot
+  /// carry a token).
+  Future<List<int>> downloadBytes(EmailAttachment a) async {
+    await _freshToken();
+    final res = await http.get(Uri.parse(downloadUrl(a)), headers: {
+      'Authorization': _headers['Authorization']!,
+    });
+    if (res.statusCode != 200) throw JmapException('Lampiran gagal diunduh (${res.statusCode}).');
+    return res.bodyBytes;
+  }
+
+  Map<String, String> get authHeader => {'Authorization': _headers['Authorization']!};
 
   String downloadUrl(EmailAttachment a) => _downloadTemplate
       .replaceAll('{accountId}', Uri.encodeComponent(accountId))

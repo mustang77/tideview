@@ -21,6 +21,11 @@ class _LoginScreenState extends State<LoginScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _passwordFocus = FocusNode();
+  final _otp = TextEditingController();
+  final _otpFocus = FocusNode();
+
+  /// The server asked for the 6-digit code of an account with 2FA (2026-12-20).
+  bool _needOtp = false;
   bool _busy = false;
   String? _error;
 
@@ -42,6 +47,8 @@ class _LoginScreenState extends State<LoginScreen> {
     _email.dispose();
     _password.dispose();
     _passwordFocus.dispose();
+    _otp.dispose();
+    _otpFocus.dispose();
     super.dispose();
   }
 
@@ -57,10 +64,41 @@ class _LoginScreenState extends State<LoginScreen> {
     if (saved == null || !mounted) return;
     _server.text = saved.server;
     _email.text = saved.email;
+    final token = saved.refreshToken;
+    if (token != null && token.isNotEmpty) {
+      // token login: no password on this device, the saved token signs in
+      setState(() => _busy = true);
+      final client = JmapClient(
+          server: saved.server, username: saved.email, password: '', refreshToken: token)
+        ..onTokens = (c) => AccountsStore.updateToken(c.server, c.username, c.refreshToken);
+      try {
+        await client.connect();
+        if (!mounted) return;
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => MailHomeScreen(client: client)),
+          (_) => false,
+        );
+      } on JmapException catch (e) {
+        if (!mounted) return;
+        setState(() => _error = e.unauthorized
+            ? 'Sesi login sudah habis. Masukkan password lagi.'
+            : e.message);
+        if (e.unauthorized) _passwordFocus.requestFocus();
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
+      return;
+    }
     _password.text = saved.password;
     _fromSaved = true;
     await _login();
   }
+
+  void _cancelOtp() => setState(() {
+        _needOtp = false;
+        _otp.clear();
+        _error = null;
+      });
 
   Future<void> _login() async {
     final email = _email.text.trim();
@@ -78,10 +116,37 @@ class _LoginScreenState extends State<LoginScreen> {
       username: email,
       password: password,
     );
+    final otp = _needOtp ? _otp.text.replaceAll(' ', '') : null;
+    if (_needOtp && (otp == null || otp.length < 6)) {
+      setState(() {
+        _busy = false;
+        _error = 'Masukkan 6 angka kode 2FA dari aplikasi authenticator.';
+      });
+      return;
+    }
     try {
+      // the server's own sign-in (two-factor authentication happens here);
+      // older servers fall back to sending the password with every request
+      final bool token;
+      try {
+        token = await client.signIn(otp: otp);
+      } on MfaRequired {
+        if (!mounted) return;
+        setState(() {
+          _needOtp = true;
+          _fromSaved = false;
+          _error = null;
+        });
+        _otpFocus.requestFocus();
+        return;
+      }
+      client.onTokens = (c) => AccountsStore.updateToken(c.server, c.username, c.refreshToken);
       await client.connect();
       await AccountsStore.upsert(SavedAccount(
-          server: client.server, email: email, password: password));
+          server: client.server,
+          email: email,
+          password: token ? '' : password,
+          refreshToken: token ? client.refreshToken : null));
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(builder: (_) => MailHomeScreen(client: client)),
@@ -182,6 +247,31 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                     ),
+                    if (_needOtp) ...[
+                      const SizedBox(height: 12),
+                      TextField(
+                        key: const ValueKey('login-otp'),
+                        controller: _otp,
+                        focusNode: _otpFocus,
+                        keyboardType: TextInputType.number,
+                        autofillHints: const [AutofillHints.oneTimeCode],
+                        maxLength: 6,
+                        onSubmitted: (_) => _busy ? null : _login(),
+                        decoration: const InputDecoration(
+                          labelText: 'Kode 2FA',
+                          helperText: '6 angka dari aplikasi authenticator',
+                          prefixIcon: Icon(Icons.verified_user_outlined),
+                          border: OutlineInputBorder(),
+                          counterText: '',
+                        ),
+                      ),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                            onPressed: _busy ? null : _cancelOtp,
+                            child: const Text('Batal')),
+                      ),
+                    ],
                     if (_error != null) ...[
                       const SizedBox(height: 12),
                       Text(_error!,
@@ -196,7 +286,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               width: 20,
                               height: 20,
                               child: CircularProgressIndicator(strokeWidth: 2))
-                          : const Text('Masuk'),
+                          : Text(_needOtp ? 'Verifikasi' : 'Masuk'),
                     ),
                   ],
                 ),

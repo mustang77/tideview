@@ -55,7 +55,8 @@ class MailLook extends ThemeExtension<MailLook> {
   });
 
   static MailLook of(BuildContext context) =>
-      Theme.of(context).extension<MailLook>()!;
+      Theme.of(context).extension<MailLook>() ??
+      MailLook.forScheme(Theme.of(context).colorScheme);
 
   factory MailLook.forScheme(ColorScheme s) {
     final dark = s.brightness == Brightness.dark;

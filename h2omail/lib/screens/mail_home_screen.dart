@@ -363,7 +363,8 @@ class _MailHomeScreenState extends State<MailHomeScreen> {
   Future<void> _switchToAccount(SavedAccount a, int index) async {
     _toast('Beralih ke ${a.email}...');
     final newClient = JmapClient(
-        server: a.server, username: a.email, password: a.password);
+        server: a.server, username: a.email, password: a.password, refreshToken: a.refreshToken)
+      ..onTokens = (c) => AccountsStore.updateToken(c.server, c.username, c.refreshToken);
     try {
       await newClient.connect();
       await AccountsStore.setActive(index);

@@ -184,3 +184,23 @@ add dark and light mode".
 - Tidak dibuat (ada di pratinjau): tab Utama / Siswa / Promosi, Ditunda, label, centang banyak email.
 - Test: `flutter test` (test/new_look_test.dart + login). Dicek di build web dengan server JMAP tiruan (Playwright):
   terang, gelap, HP, membaca, Teruskan, Berbintang. Belum dicek di server Stalwart asli / HP sungguhan.
+
+## 2FA (verifikasi dua langkah) + login token (2026-12-20)
+
+User (429 di login, lalu): "much better use 2FA than this methods", "Add 2FA".
+- Server Stalwart versi baru punya halaman masuk sendiri (`/login`) yang memanggil `POST /api/auth`
+  (`{type:"authCode", accountName, accountSecret, clientId, redirectUri, codeChallenge(S256), mfaToken?}` ->
+  `authenticated` + `client_code` | `mfaRequired` | `failure`). `JmapClient.signIn` melakukan hal yang sama, lalu
+  menukar `client_code` di `/auth/token` (PKCE, client_id `webmail`, redirect = origin webmail / `stalwart://auth`
+  di Android) dengan access + refresh token. Semua request JMAP memakai `Bearer`; token diperbarui sendiri
+  (60 detik sebelum habis, sekali coba ulang saat 401). CORS `/api/auth` dan `/auth/token` sudah terbuka.
+- Login: akun dengan 2FA -> kotak "Kode 2FA" (6 angka dari aplikasi authenticator) + Verifikasi / Batal.
+- Yang disimpan di perangkat sekarang refresh token, bukan password (`SavedAccount.refreshToken`); token yang
+  diputar server disimpan lagi (`AccountsStore.updateToken`). Akun lama dengan password tersimpan tetap masuk.
+- Fallback: server tanpa `/api/auth`, atau yang menolak client `webmail` tanpa kode, tetap memakai password per
+  request seperti dulu (akun tanpa 2FA tidak terkunci karena ini).
+- Lampiran pada login token: diunduh dengan token lalu disimpan lewat browser (`util/save_file_web.dart`); di app
+  Android dibuka di webview dengan header login (belum dicek di HP).
+- Polling email baru berhenti saat server menolak password / token (dulu mencoba tiap menit = IP diblokir, 429).
+- Test: `flutter test test/two_factor_test.dart`. Dicek di build web dengan server tiruan. Belum dicek di Stalwart
+  asli: client_id `webmail` tanpa registrasi diasumsikan diterima (seperti klien OAuth lain).

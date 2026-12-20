@@ -5,17 +5,25 @@ import 'package:shared_preferences/shared_preferences.dart';
 class SavedAccount {
   final String server;
   final String email;
-  final String password;
-  const SavedAccount(
-      {required this.server, required this.email, required this.password});
 
-  Map<String, dynamic> toJson() =>
-      {'server': server, 'email': email, 'password': password};
+  /// Empty for token logins: then only [refreshToken] is kept on the device.
+  final String password;
+  final String? refreshToken;
+  const SavedAccount(
+      {required this.server, required this.email, required this.password, this.refreshToken});
+
+  Map<String, dynamic> toJson() => {
+        'server': server,
+        'email': email,
+        'password': password,
+        if (refreshToken != null) 'refreshToken': refreshToken,
+      };
 
   factory SavedAccount.fromJson(Map<String, dynamic> j) => SavedAccount(
         server: (j['server'] ?? '') as String,
         email: (j['email'] ?? '') as String,
         password: (j['password'] ?? '') as String,
+        refreshToken: j['refreshToken'] as String?,
       );
 }
 
@@ -96,6 +104,18 @@ class AccountsStore {
       await _save(accounts);
       await setActive(accounts.length - 1);
     }
+  }
+
+  /// The server rotated the refresh token: keep the new one (no-op if the
+  /// account is not saved).
+  static Future<void> updateToken(String server, String email, String? token) async {
+    if (token == null) return;
+    final accounts = await list();
+    final i = accounts.indexWhere(
+        (x) => x.email.toLowerCase() == email.toLowerCase() && x.server == server);
+    if (i < 0) return;
+    accounts[i] = SavedAccount(server: server, email: accounts[i].email, password: '', refreshToken: token);
+    await _save(accounts);
   }
 
   /// Removes the active account; returns the remaining accounts.

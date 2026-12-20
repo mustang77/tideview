@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../jmap/jmap_client.dart';
 import '../util/format.dart';
 import '../util/look.dart';
+import '../util/save_file.dart';
 import '../util/text_size.dart';
 import '../widgets/email_tile.dart';
 import '../widgets/html_view.dart';
@@ -35,6 +36,27 @@ class MessageView extends StatelessWidget {
     this.onBack,
     this.folderName,
   });
+
+  /// Token logins fetch the file with the login and save it; password
+  /// logins open the server link as before.
+  Future<void> _open(BuildContext context, EmailAttachment a) async {
+    if (!client.usesToken) {
+      await launchUrl(Uri.parse(client.downloadUrl(a)), mode: LaunchMode.externalApplication);
+      return;
+    }
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final bytes = await client.downloadBytes(a);
+      final saved = await saveBytes(a.name, a.type, bytes);
+      if (!saved) {
+        await launchUrl(Uri.parse(client.downloadUrl(a)),
+            mode: LaunchMode.inAppWebView,
+            webViewConfiguration: WebViewConfiguration(headers: client.authHeader));
+      }
+    } on JmapException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -177,8 +199,7 @@ class MessageView extends StatelessWidget {
                               color: a.type.contains('pdf') ? const Color(0xFFD93025) : null),
                           label: Text('${a.name} (${formatSize(a.size)})',
                               overflow: TextOverflow.ellipsis),
-                          onPressed: () => launchUrl(Uri.parse(client.downloadUrl(a)),
-                              mode: LaunchMode.externalApplication),
+                          onPressed: () => _open(context, a),
                         ),
                     ],
                   ),
