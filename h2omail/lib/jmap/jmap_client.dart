@@ -230,7 +230,8 @@ class JmapClient {
             if (otp != null && otp.isNotEmpty) 'mfaToken': otp,
           }));
     } catch (e) {
-      throw JmapException('Tidak bisa terhubung ke $server. Cek koneksi/CORS server. ($e)');
+      // unreachable sign-in: the old check below gives the clearer answer
+      return false;
     }
     if (res.statusCode == 429) {
       throw JmapException('Terlalu banyak percobaan masuk dari jaringan ini. '
@@ -329,8 +330,11 @@ class JmapClient {
       res = await http.get(Uri.parse('https://$server/.well-known/jmap'),
           headers: _headers);
     } catch (e) {
-      throw JmapException(
-          'Tidak bisa terhubung ke $server. Cek koneksi/CORS server. ($e)');
+      // the browser hides the reason; on 2026-12-20 it was the mail server
+      // blocking this network after too many logins
+      throw JmapException('Server mail ($server) tidak bisa dihubungi dari jaringan ini. '
+          'Bisa jadi jaringan ini sedang diblokir sementara karena terlalu banyak percobaan login. '
+          'Coba lagi nanti atau pakai jaringan lain (data seluler).');
     }
     if (res.statusCode == 401) {
       throw JmapException('Login gagal: email atau password salah.',
