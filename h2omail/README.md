@@ -84,22 +84,24 @@ Hasil: `build\app\outputs\flutter-apk\app-release.apk` — kirim ke HP dan
 install. Catatan: kredensial disimpan polos di SharedPreferences perangkat —
 wajar untuk perangkat pribadi, jangan dipakai di HP orang lain.
 
-## Build khusus WCA MAIL (Android, server terkunci)
+## Build H2O MAIL / WCA MAIL (Android)
 
-Build Android DEFAULT-nya sudah WCA Mail — server terkunci ke
-mail.worldcruiseacademy.co.id dan kolom server disembunyikan (user cukup
-email + password):
+Build Android DEFAULT-nya H2O Mail (server mail.h2olaundry.com):
 
 ```powershell
-flutter build apk --release
+flutter build apk --release --dart-define=BRAND=h2o
 ```
 
-(Kalau suatu saat butuh varian H2O di Android: tambahkan
-`--dart-define=BRAND=h2o`.)
+Nama launcher: `android/app/src/main/AndroidManifest.xml` ->
+`android:label="H2O Mail"`.
 
-Supaya nama launcher-nya "WCA Mail": edit
-`android/app/src/main/AndroidManifest.xml`, ganti `android:label="..."`
-menjadi `android:label="WCA Mail"`.
+Varian WCA Mail (server terkunci ke mail.worldcruiseacademy.co.id):
+`--dart-define=BRAND=wca` dan ganti label menjadi `android:label="WCA Mail"`.
+
+Catatan build: aktifkan `isCoreLibraryDesugaringEnabled = true` +
+`coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")` di
+`android/app/build.gradle.kts` (dibutuhkan plugin notifikasi), dan izin
+INTERNET + POST_NOTIFICATIONS di manifest.
 
 Tanpa `--dart-define`, build menghasilkan H2O Mail seperti biasa. Web build
 tidak butuh penanda — branding web mengikuti hostname secara runtime.
