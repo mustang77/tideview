@@ -204,3 +204,6 @@ User (429 di login, lalu): "much better use 2FA than this methods", "Add 2FA".
 - Polling email baru berhenti saat server menolak password / token (dulu mencoba tiap menit = IP diblokir, 429).
 - Test: `flutter test test/two_factor_test.dart`. Dicek di build web dengan server tiruan. Belum dicek di Stalwart
   asli: client_id `webmail` tanpa registrasi diasumsikan diterima (seperti klien OAuth lain).
+- 2026-12-20 live: login + new look work on mail.worldcruiseacademy.co.id. A phone's Chrome still ran a very old
+  cached copy (no eye) that auto-logged in with the old password and got the phone's network banned; fix = the
+  sliders icon left of the address -> Cookies and site data -> delete, reload (on an allowed network).
